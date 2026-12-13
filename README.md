@@ -20,6 +20,26 @@ proven one. If the error persists, check the fan and its connector.
 - After the fix, the mainboard fan ran at 3,400-4,800 RPM with the hotend at
   150 °C and the SoC below 40 °C
 
+## Other printers
+
+**These fixes have not been tested on the K1 Max, K1 SE or K2 SE.** They will
+probably work, based on published configs and documentation:
+
+| Printer | What to expect |
+|---|---|
+| K1 Max | Creality's config has the same fan pins and sensors as the K1, so all fixes should apply |
+| K1 SE | It has no chamber fan or sensor in Creality's config, so the script skips that fix. The others should apply |
+| K2 SE | Reported to run the K1 firmware, unlike the other K2 models, but its config wasn't available to check. The least certain of the three |
+
+**Don't use this with a CFS (Creality Filament System)**, including the K2 SE
+Combo. The CFS may need the real `T0` and `BOX_*` commands, and these empty
+macros could conflict with them.
+
+The K2, K2 Pro and K2 Plus are not supported: they use different hardware, fan
+pins and folders.
+
+Always start with `--dry-run` and read the changes before applying them.
+
 ## Install
 
 You need root access. Run these from your computer, in this folder:
