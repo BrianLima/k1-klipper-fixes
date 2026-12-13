@@ -4,6 +4,7 @@ import argparse
 import difflib
 import json
 import os
+import platform
 import re
 import shutil
 import sys
@@ -120,6 +121,15 @@ def call(path, method="GET"):
         return json.loads(response.read().decode())["result"]
 
 
+def check_model(force):
+    """The K1 family and K2 SE are MIPS; the K2, K2 Pro and K2 Plus are ARM."""
+    machine = platform.machine()
+    if not machine.startswith("mips") and not force:
+        sys.exit("Stopped: this isn't a K1-family printer (processor: %s). The "
+                 "K2, K2 Pro and K2 Plus are not supported. Use --force to run "
+                 "anyway" % machine)
+
+
 def check_ready():
     status = call("/printer/objects/query?print_stats"
                   "&configfile=save_config_pending")["status"]
@@ -159,8 +169,10 @@ def main():
                         help="show the changes without applying them")
     parser.add_argument("--config", default=CONFIG,
                         help="config folder (default: %(default)s)")
+    parser.add_argument("--force", action="store_true",
+                        help="run on unsupported printers, such as the K2")
     args = parser.parse_args()
-
+    check_model(args.force)
     changes = plan(args.config)
     if not changes:
         print("Nothing to do: all fixes are already in place")

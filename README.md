@@ -36,7 +36,7 @@ Combo. The CFS may need the real `T0` and `BOX_*` commands, and these empty
 macros could conflict with them.
 
 The K2, K2 Pro and K2 Plus are not supported: they use different hardware, fan
-pins and folders.
+pins and folders. The script stops on them unless you add `--force`.
 
 Always start with `--dry-run` and read the changes before applying them.
 

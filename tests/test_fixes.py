@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import apply_fixes
@@ -105,6 +106,14 @@ class FixesTest(unittest.TestCase):
         sections = apply_fixes.config_sections(self.dir.name)
         self.assertIn("temperature_fan chamber_fan", sections)
         self.assertNotIn("temperature_fan soc_fan", sections)
+
+    def test_only_mips_printers_run_by_default(self):
+        with mock.patch("platform.machine", return_value="mips"):
+            apply_fixes.check_model(force=False)
+        with mock.patch("platform.machine", return_value="armv7l"):
+            apply_fixes.check_model(force=True)
+            with self.assertRaises(SystemExit):
+                apply_fixes.check_model(force=False)
 
 
 if __name__ == "__main__":
