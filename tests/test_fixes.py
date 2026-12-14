@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -42,7 +44,7 @@ pin: PC0
 """
 
 
-class FixesTest(unittest.TestCase):
+class ConfigTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
@@ -63,6 +65,8 @@ class FixesTest(unittest.TestCase):
             apply_fixes.replace_file(path, new)
         return changes
 
+
+class FixesTest(ConfigTest):
     def test_conflicting_fans_are_disabled(self):
         self.apply()
         sections = apply_fixes.config_sections(self.dir.name)
@@ -114,6 +118,103 @@ class FixesTest(unittest.TestCase):
             apply_fixes.check_model(force=True)
             with self.assertRaises(SystemExit):
                 apply_fixes.check_model(force=False)
+
+
+class UninstallTest(ConfigTest):
+    def setUp(self):
+        super().setUp()
+        self.helper = os.path.join(self.dir.name, "helper-files")
+        os.mkdir(self.helper)
+        patch = mock.patch.object(apply_fixes, "HELPER", self.helper)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def install(self, stamp="20260101-000000"):
+        shutil.copyfile(self.fans, self.fans + ".bak-" + stamp)
+        self.apply()
+
+    def uninstall(self):
+        changes, backups = apply_fixes.plan_uninstall(self.dir.name)
+        for path, (_, new, link) in changes.items():
+            apply_fixes.put_back(path, new, link)
+        return changes, backups
+
+    def test_restores_the_exact_original(self):
+        self.install()
+        _, backups = self.uninstall()
+        self.assertEqual(apply_fixes.read(self.fans), FANS)
+        self.assertEqual(apply_fixes.read(self.printer), PRINTER)
+        self.assertEqual(backups, [self.fans + ".bak-20260101-000000"])
+
+    def test_restores_printer_without_saved_config(self):
+        text = PRINTER.split("\n#*#")[0]
+        self.write(self.printer, text)
+        self.install()
+        self.uninstall()
+        self.assertEqual(apply_fixes.read(self.printer), text)
+
+    def test_keeps_later_edits(self):
+        self.install()
+        fans = apply_fixes.read(self.fans)
+        self.write(self.fans, fans.replace("PIN=fan0 VALUE=1",
+                                           "PIN=fan0 VALUE=9"))
+        self.write(self.printer, apply_fixes.read(self.printer).replace(
+            "sensor_pin: PC5", "sensor_pin: PC9"))
+        self.uninstall()
+        self.assertEqual(apply_fixes.read(self.fans), FANS.replace(
+            "PIN=fan0 VALUE=1", "PIN=fan0 VALUE=9"))
+        self.assertEqual(apply_fixes.read(self.printer), PRINTER.replace(
+            "sensor_pin: PC5", "sensor_pin: PC9"))
+
+    def test_keeps_a_customized_macro(self):
+        self.install()
+        own = "[gcode_macro T0]\ngcode:\n  M117 hi\n\n"
+        self.write(self.printer, re.sub(
+            r"\[gcode_macro T0\].*?gcode:\n\n", own,
+            apply_fixes.read(self.printer), flags=re.S))
+        self.uninstall()
+        text = apply_fixes.read(self.printer)
+        self.assertIn(own, text)
+        self.assertNotIn("BOX_", text)
+
+    def test_stops_if_a_fixed_section_was_edited(self):
+        self.install()
+        self.write(self.fans, apply_fixes.read(self.fans).replace(
+            "variable_target: 35.0", "variable_target: 50.0"))
+        with self.assertRaises(SystemExit):
+            apply_fixes.plan_uninstall(self.dir.name)
+
+    def test_stops_without_a_backup(self):
+        self.apply()
+        with self.assertRaises(SystemExit):
+            apply_fixes.plan_uninstall(self.dir.name)
+
+    def test_restores_the_helper_script_link(self):
+        target = os.path.join(self.helper, "fans-control.cfg")
+        self.write(target, FANS)
+        self.install()
+        self.uninstall()
+        self.assertTrue(os.path.islink(self.fans))
+        self.assertEqual(apply_fixes.read(self.fans), FANS)
+
+    def test_uses_the_oldest_backup_after_two_runs(self):
+        shutil.copyfile(self.fans, self.fans + ".bak-20260101-000000")
+        self.write(self.fans, apply_fixes.disable_soc_fan(FANS))
+        self.install("20260102-000000")
+        _, backups = self.uninstall()
+        self.assertEqual(apply_fixes.read(self.fans), FANS)
+        self.assertEqual(len(backups), 2)
+
+    def test_undoes_the_first_version(self):
+        self.install()
+        fans = apply_fixes.read(self.fans)
+        self.write(self.fans, fans.replace("#tachometer_pin:PC6\n\n",
+                                           "#tachometer_pin:PC6\n#\n"))
+        self.uninstall()
+        self.assertEqual(apply_fixes.read(self.fans), FANS)
+
+    def test_nothing_to_undo(self):
+        self.assertEqual(self.uninstall(), ({}, []))
 
 
 if __name__ == "__main__":

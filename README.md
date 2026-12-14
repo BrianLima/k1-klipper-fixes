@@ -56,7 +56,8 @@ apply them.
 The script:
 
 - stops if the printer is busy or has unsaved config changes
-- backs up each file as `<name>.bak-<date>` before changing it
+- keeps a backup, `Helper-Script/fans-control.cfg.bak-<date>`, which the
+  uninstaller needs
 - restarts Klipper, and restores the old config if it doesn't start
 - can be run again safely; it skips fixes that are already in place
 
@@ -75,9 +76,27 @@ default target is 35 °C.
 
 Fluidd no longer shows a target slider for this fan.
 
-## Undo
+## Uninstall
 
-Copy each `.bak-<date>` file over its original, then run `FIRMWARE_RESTART`.
+Add `--dry-run` to see the changes first:
+
+```sh
+ssh root@<printer-ip> "/usr/share/klippy-env/bin/python /usr/data/k1-klipper-fixes/apply_fixes.py --uninstall"
+```
+
+This puts the original sections back, restores the link to the Helper Script,
+and deletes the backups and the `/usr/data/k1-klipper-fixes` folder. The
+problems in the table above will come back.
+
+- Your other config changes are kept
+- It stops without changing anything if you edited one of the fixed fan sections
+- It keeps an added macro if you changed it, such as your own `T0`
+- If Klipper doesn't start, the fixes are put back
+
+Earlier versions also left `printer.cfg.bak-<date>` files. The uninstaller lists
+these instead of deleting them, because other tools use the same kind of name.
+
+If you deleted the folder, copy it to the printer again first.
 
 ## Tests
 
